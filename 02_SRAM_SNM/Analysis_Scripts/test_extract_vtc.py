@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +8,33 @@ from extract_vtc import read_table, read_ascii_raw
 
 
 class ParserTests(unittest.TestCase):
+    def test_duplicate_labels_stop_export(self):
+        for delimiter, duplicate in [(",", "V(qb)"), ("\t", ' " V(qb) " ')]:
+            with self.subTest(delimiter=delimiter), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "export.txt"
+                output = path.with_suffix(".csv")
+                path.write_text(
+                    delimiter.join(["VSW", "V(qb)", duplicate]) + "\n"
+                    + delimiter.join(["0", "1.8", "1.7"]) + "\n"
+                    + delimiter.join(["0.9", "0.8", "0.7"]) + "\n",
+                    encoding="utf-8",
+                )
+                result = subprocess.run(
+                    [sys.executable, Path(__file__).with_name("extract_vtc.py"), path, "--output", output],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Duplicate signal label 'V(qb)'", result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_distinct_csv_signals_keep_their_samples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "export.csv"
+            path.write_text("VSW,V(qb),V(q)\n0,1.8,1.7\n0.9,0.8,0.7\n", encoding="utf-8")
+            values = read_table(path)
+            self.assertEqual(values["V(qb)"].tolist(), [1.8, 0.8])
+            self.assertEqual(values["V(q)"].tolist(), [1.7, 0.7])
+
     def test_tab_export(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "export.txt"
