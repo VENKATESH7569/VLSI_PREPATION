@@ -95,6 +95,11 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     keys = args.columns or list(data)
+    seen = set()
+    for key in keys:
+        if key in seen:
+            parser.error(f"Duplicate column {key!r} in --columns")
+        seen.add(key)
     missing = [key for key in keys if key not in data]
     if missing:
         raise SystemExit(f"Missing columns {missing}; available: {list(data)}")

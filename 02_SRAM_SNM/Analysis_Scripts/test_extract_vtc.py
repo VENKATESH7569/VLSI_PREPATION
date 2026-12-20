@@ -27,6 +27,28 @@ class ParserTests(unittest.TestCase):
                 self.assertIn("Duplicate signal label 'V(qb)'", result.stderr)
                 self.assertFalse(output.exists())
 
+    def test_repeated_selection_leaves_output_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.csv"
+            output = path.with_name("output.csv")
+            path.write_text("VSW,V(qb),V(q)\n0,1.8,1.7\n0.9,0.8,0.7\n", encoding="utf-8")
+            output.write_bytes(b"previous export")
+            command = [
+                sys.executable, Path(__file__).with_name("extract_vtc.py"),
+                path, "--output", output, "--columns",
+            ]
+            result = subprocess.run(
+                [*command, "VSW", "V(qb)", "V(qb)"], capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("V(qb)", result.stderr)
+            self.assertEqual(output.read_bytes(), b"previous export")
+
+            subprocess.run([*command, "V(q)", "VSW", "V(qb)"], check=True, capture_output=True)
+            values = read_table(output)
+            self.assertEqual(list(values), ["V(q)", "VSW", "V(qb)"])
+            self.assertEqual(values["V(qb)"].tolist(), [1.8, 0.8])
+
     def test_distinct_csv_signals_keep_their_samples(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "export.csv"
